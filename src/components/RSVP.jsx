@@ -1,0 +1,21 @@
+import { useState } from 'react';
+import { CheckCircle2, Send } from 'lucide-react';
+import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
+export default function RSVP({ deadline }) {
+  const [form, setForm] = useState({ full_name: '', email: '', attending: 'yes', guests: '1', meal_preference: '', message: '' });
+  const [status, setStatus] = useState({ kind: 'idle', text: '' }); const [sending, setSending] = useState(false);
+  function update(event) { setForm((current) => ({ ...current, [event.target.name]: event.target.value })); }
+  async function submit(event) {
+    event.preventDefault(); setStatus({ kind: 'idle', text: '' });
+    if (!form.full_name.trim()) { setStatus({ kind: 'error', text: 'Please enter your full name.' }); return; }
+    if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) { setStatus({ kind: 'error', text: 'Please enter a valid email address.' }); return; }
+    if (!isSupabaseConfigured || !supabase) { setStatus({ kind: 'error', text: 'RSVP database is not connected yet. Please configure Supabase in .env.local.' }); return; }
+    setSending(true);
+    const { error } = await supabase.from('wedding_rsvps').insert([{ full_name: form.full_name.trim(), email: form.email.trim() || null, attending: form.attending === 'yes', guest_count: form.attending === 'yes' ? Number(form.guests) : 0, meal_preference: form.attending === 'yes' ? (form.meal_preference || null) : null, message: form.message.trim() || null }]);
+    setSending(false);
+    if (error) { setStatus({ kind: 'error', text: error.message.includes('row-level security') ? 'The RSVP table security policy needs to be enabled. Please check the Supabase setup.' : `We could not save your RSVP: ${error.message}` }); return; }
+    setStatus({ kind: 'success', text: 'Your response has been received. Thank you for celebrating with us!' });
+    setForm({ full_name: '', email: '', attending: 'yes', guests: '1', meal_preference: '', message: '' });
+  }
+  return <div className="rsvp-wrap"><div className="rsvp-intro"><span className="eyebrow">Kindly reply by {deadline}</span><h3>Will you join<br /><em>our celebration?</em></h3><p>Please let us know if you can be with us. We would be delighted to celebrate this special day together.</p><div className="rsvp-flourish">With love, M & A</div></div><form className="rsvp-form" onSubmit={submit} noValidate><label>Full name <span>*</span><input name="full_name" value={form.full_name} onChange={update} required maxLength={120} placeholder="Your full name" autoComplete="name" /></label><label>Email address <small>(optional)</small><input name="email" type="email" value={form.email} onChange={update} maxLength={254} placeholder="you@example.com" autoComplete="email" /></label><fieldset><legend>Will you attend? <span>*</span></legend><div className="radio-row"><label><input type="radio" name="attending" value="yes" checked={form.attending === 'yes'} onChange={update} /> Joyfully accepts</label><label><input type="radio" name="attending" value="no" checked={form.attending === 'no'} onChange={update} /> Regretfully declines</label></div></fieldset>{form.attending === 'yes' && <div className="form-two"><label>Number attending<select name="guests" value={form.guests} onChange={update}>{[1,2,3,4,5,6].map((n) => <option key={n} value={n}>{n} {n === 1 ? 'guest' : 'guests'}</option>)}</select></label><label>Meal preference<select name="meal_preference" value={form.meal_preference} onChange={update}><option value="">Select (optional)</option><option value="standard">Standard</option><option value="vegetarian">Vegetarian</option><option value="vegan">Vegan</option><option value="other">Other / dietary needs</option></select></label></div>}<label>A note for the couple <small>(optional)</small><textarea name="message" value={form.message} onChange={update} maxLength={1000} rows="3" placeholder="Share a wish or a little note…" /></label><button className="button button-wine rsvp-submit" type="submit" disabled={sending}>{sending ? 'Sending…' : 'Send my RSVP'} <Send size={16} /></button>{status.text && <p className={`form-status ${status.kind}`} role="status">{status.kind === 'success' && <CheckCircle2 size={17} />}{status.text}</p>}<p className="privacy-note">Your response is used only for wedding planning.</p></form></div>;
+}
